@@ -82,13 +82,19 @@
 
 /* --- USB Descriptors (stored in 8051 CODE flash) --- */
 
+#ifdef BOARD_MS2131
+#define USB_PID_LO 0x31
+#else
+#define USB_PID_LO 0x30
+#endif
+
 static const __code uint8_t desc_dev_usb2[18] = {
     18, 0x01,       /* bLength, DEVICE */
     0x00, 0x02,     /* bcdUSB 2.00 */
     0xEF, 0x02, 0x01, /* Miscellaneous / IAD */
     64,             /* bMaxPacketSize0 = 64 */
     0x5F, 0x34,     /* idVendor  = 0x345F */
-    0x30, 0x21,     /* idProduct = 0x2130 */
+    USB_PID_LO, 0x21, /* idProduct = 0x2130 (0x2131 on the MS2131) */
     0x00, 0x21,     /* bcdDevice */
     1, 2, 3,        /* iManufacturer, iProduct, iSerialNumber */
     1               /* bNumConfigurations */
@@ -100,7 +106,7 @@ static const __code uint8_t desc_dev_usb3[18] = {
     0xEF, 0x02, 0x01, /* Miscellaneous / IAD */
     9,              /* bMaxPacketSize0 = 2^9 = 512 */
     0x5F, 0x34,     /* idVendor  = 0x345F */
-    0x30, 0x21,     /* idProduct = 0x2130 */
+    USB_PID_LO, 0x21, /* idProduct = 0x2130 (0x2131 on the MS2131) */
     0x00, 0x31,     /* bcdDevice */
     1, 2, 3,
     1
@@ -698,6 +704,8 @@ static void ep0_send_xdata(const __xdata uint8_t *src, uint16_t len, uint16_t wL
     dwc3_ep0_start_trb(1, DWC3_DMA_EP0_DATA, len, DWC3_TRBCTL_CONTROL_DATA);
 }
 
+#pragma save
+#pragma nogcse /* needs too much internal RAM with it (BOARD=ms2131, see Makefile) */
 static void ep0_handle_setup(void) {
     uint8_t bmReq = setup_pkt[0];
     uint8_t bReq  = setup_pkt[1];
@@ -939,6 +947,7 @@ stall:
     dwc3_ep0_stall();
     ep0_arm_setup();
 }
+#pragma restore
 
 static void handle_dwc3_event(uint32_t ev) {
     if (ev & 1uL) {
