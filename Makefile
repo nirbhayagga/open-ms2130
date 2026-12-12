@@ -17,9 +17,10 @@ LDFLAGS = -mmcs51 --model-large --code-loc 0x0000 --code-size 0xFC00 --xram-loc 
 
 SRCS = src/main.c src/spi_flash.c src/dwc3.c src/uvc.c src/video.c src/audio.c src/nosig.c src/hdmirx.c src/settings.c src/edid.c src/usb_hid.c
 ifeq ($(BOARD),ms2131)
+SRCS += src/hdmitx.c
 # The flash is full: let SDCC optimize these files more, as far as the internal RAM allows. Functions that
 # would need too much of it have a "#pragma nogcse".
-OPT_MORE = $(addprefix $(B)/,hdmirx.rel settings.rel edid.rel)
+OPT_MORE = $(addprefix $(B)/,hdmirx.rel settings.rel edid.rel hdmitx.rel)
 $(OPT_MORE): CFLAGS := $(filter-out --nolospre --noinvariant --noinduction --nogcse,$(CFLAGS))
 $(B)/usb_hid.rel $(B)/video.rel: CFLAGS := $(filter-out --noinduction --nogcse,$(CFLAGS))
 $(B)/dwc3.rel: CFLAGS := $(filter-out --noinduction,$(CFLAGS))
@@ -38,7 +39,7 @@ $(B)/fw_version.h: FORCE | $(B)
 
 $(B)/usb_hid.rel: $(B)/fw_version.h
 
-$(B)/%.rel: src/%.c src/ms2130_regs.h src/spi_flash.h src/dwc3.h src/uvc.h src/video.h src/audio.h src/nosig.h src/hdmirx.h src/settings.h src/edid.h src/usb_hid.h | $(B)
+$(B)/%.rel: src/%.c src/ms2130_regs.h src/spi_flash.h src/dwc3.h src/uvc.h src/video.h src/audio.h src/nosig.h src/hdmirx.h src/settings.h src/edid.h src/usb_hid.h src/hdmitx.h | $(B)
 	$(SDCC) $(CFLAGS) -c $< -o $@
 
 $(B)/open_ms2130.ihx: $(RELS)
@@ -60,8 +61,13 @@ ctl: $(B)/open-ms2130-ctl
 $(B)/open-ms2130-ctl: tools/open_ms2130_ctl.c | $(B)
 	$(CC) -O2 -Wall -Wextra $< -o $@ $$(pkg-config --cflags --libs libusb-1.0)
 
+# Host-side test of the HDMI OUT hot-plug / EDID code with simulated registers
+test: tests/hdmitx_test.c src/hdmitx.c src/hdmitx.h | $(B)
+	$(CC) -O1 -g -Wall -Wextra -fsanitize=undefined -fsanitize-trap=all -D_FORTIFY_SOURCE=2 -D__xdata= -D__code= -DBOARD_MS2131 -Isrc $< -o $(B)/hdmitx_test
+	$(B)/hdmitx_test
+
 clean:
 	rm -rf build build-ms2131
 
-.PHONY: all verify flash ctl clean FORCE
+.PHONY: all verify flash ctl test clean FORCE
 FORCE:
